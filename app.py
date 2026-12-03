@@ -7,7 +7,7 @@ import pandas as pd
 from docx import Document
 from reportlab.lib.pagesizes import letter
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import ParagraphStyle
 import zipfile
 
 st.set_page_config(page_title="Limitless Blue AI", page_icon="💎", layout="wide")
@@ -24,9 +24,12 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 def clean_text(raw):
-    # Replace smart quotes/dashes and strip unprintable symbols that render as black boxes in PDF
-    text = raw.replace("\u2013", "-").replace("\u2014", "-").replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
-    text = re.sub(r'[^\x20-\x7E\n]', ' ', text)
+    # Only strip black-box bullet symbols; keep all words and characters intact
+    bad_chars = ("\u25a0", "\u25aa", "\u25ab", "\u25cf", "\u2022", "\u25c6", "\uf0b7", "\x00")
+    text = str(raw)
+    for ch in bad_chars:
+        text = text.replace(ch, "")
+    text = text.replace("\u2013", "-").replace("\u2014", "-").replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
     text = re.sub(r'\s+', ' ', text).strip()
     return text
 
@@ -51,18 +54,21 @@ def build_report(fmt, name, fin_data, ops_data, rsk_data):
         out = io.BytesIO()
         doc.save(out)
         return out.getvalue()
+
     out = io.BytesIO()
     p_doc = SimpleDocTemplate(out, pagesize=letter, title="Limitless Blue Executive Report")
-    stls = getSampleStyleSheet()
+    title_style = ParagraphStyle("LBTitle", fontName="Helvetica-Bold", fontSize=20, leading=24, spaceAfter=12)
+    head_style = ParagraphStyle("LBHead", fontName="Helvetica-Bold", fontSize=13, leading=17, spaceBefore=10, spaceAfter=6)
+    body_style = ParagraphStyle("LBBody", fontName="Helvetica", fontSize=10, leading=14, spaceAfter=4)
+
     ctx = list()
-    ctx.append(Paragraph("<font size=22 color='#1d4ed8'><b>Limitless Blue Executive Report</b></font>", stls.byName.get("Title")))
-    ctx.append(Spacer(1, 15))
+    ctx.append(Paragraph("<font color='#1d4ed8'><b>Limitless Blue Executive Report</b></font>", title_style))
+    ctx.append(Spacer(1, 10))
     for h, c, l in (("Key Metrics & Quantitative Data", "#1e3a8a", fin_data), ("Operational & Mandatory Directives", "#1e3a8a", ops_data), ("Critical Liabilities & Risk Assessment", "#7f1d1d", rsk_data)):
-        ctx.append(Paragraph(f"<font size=14 color='{c}'><b>{h}</b></font>", stls.byName.get("Heading2")))
+        ctx.append(Paragraph(f"<font color='{c}'><b>{h}</b></font>", head_style))
         for item in l:
-            ctx.append(Paragraph(f"- {pdf_safe(item)}", stls.byName.get("Normal")))
-            ctx.append(Spacer(1, 4))
-        ctx.append(Spacer(1, 10))
+            ctx.append(Paragraph(f"- {pdf_safe(item)}", body_style))
+        ctx.append(Spacer(1, 8))
     p_doc.build(ctx)
     return out.getvalue()
 
@@ -78,8 +84,16 @@ def extract_text(raw_bytes, ext):
         return raw_bytes.decode("utf-8", errors="ignore")
     return ""
 
+def top_five(scored_list):
+    scored_list.sort(reverse=True)
+    out = list()
+    for _, sentence in scored_list:
+        out.append(sentence)
+        if len(out) == 5:
+            break
+    return out
+
 def analyze_limitless(txt):
-    # Split into clean sentences and filter out short headers/noise
     raw_sentences = re.split(r'(?<=[\.!?])\s+|\n+', txt)
     candidates = list()
     seen_norm = set()
@@ -87,7 +101,6 @@ def analyze_limitless(txt):
     for s in raw_sentences:
         s_clean = clean_text(s)
         words = s_clean.split()
-        # Require at least 6 words so headings like "LIMITLESS BLUE CORP." never leak in
         if len(words) < 6 or len(s_clean) > 480:
             continue
         norm = re.sub(r'\W+', '', s_clean.lower())
@@ -95,7 +108,6 @@ def analyze_limitless(txt):
             seen_norm.add(norm)
             candidates.append(s_clean)
 
-    # Universal global signal patterns (any currency, any sector, worldwide)
     num_re = re.compile(r'(\d[\d,\.]*\s?(%|percent|million|billion|usd|zar|eur|gbp|jpy|aed|cad|aud|chf|cny|inr|ngn|kes|gb|tb|mb|kg|tons|hours|days)|[$€£¥₹₦]\s?\d)', re.IGNORECASE)
     risk_keys = ("liabilit", "breach", "damage", "nondisclosure", "nda", "comply", "compliance", "restrict", "penalt", "exclus", "waiting period", "reject", "indemnit", "terminat", "arbitrat", "default", "encumbrance", "forfeit", "vulnerab", "downtime", "infract", "injunct", "violat", "hazard", "dispute", "prohibit", "expos")
     dir_keys = ("must", "shall", "protocol", "mandat", "requir", "authoriz", "authenticat", "procedur", "schedul", "guideline", "obligat", "deliver", "notice", "instruct", "verif", "audit", "govern", "standard", "policy", "tenet", "adhere", "cross-reference", "extract")
@@ -113,7 +125,6 @@ def analyze_limitless(txt):
         if num_re.search(s):
             v_score += 3
 
-        # Assign each sentence strictly to its single highest-scoring bucket (zero cross-pillar duplicates)
         top = max(r_score, d_score, v_score)
         if top == 0:
             continue
@@ -124,14 +135,7 @@ def analyze_limitless(txt):
         else:
             scored_val.append((v_score, s))
 
-    scored_rsk.sort(key=lambda x: x[0], reverse=True)
-    scored_dir.sort(key=lambda x: x[0], reverse=True)
-    scored_val.sort(key=lambda x: x[0], reverse=True)
-
-    fin_out = [s for _, s in scored_val[:5]]
-    ops_out = [s for _, s in scored_dir[:5]]
-    rsk_out = [s for _, s in scored_rsk[:5]]
-    return fin_out, ops_out, rsk_out
+    return top_five(scored_val), top_five(scored_dir), top_five(scored_rsk)
 
 st.markdown("# 💎 Limitless Blue | Enterprise Document Intelligence Engine")
 st.markdown("### Secure, localized data extraction for corporate and legal compliance evaluation.")
@@ -196,3 +200,6 @@ if uploaded_file:
         st.subheader("📥 Export Intelligence Report Hub")
         fmt_options = list(("Portable Document Format (.pdf)", "Microsoft Word (.docx)", "Plain Text Document (.txt)"))
         fmt = st.selectbox("Select Export Format Preference:", fmt_options)
+        ext_m = "pdf" if "pdf" in fmt else "docx" if "docx" in fmt else "txt"
+
+        st.download_button(
