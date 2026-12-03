@@ -126,6 +126,20 @@ def extract_from_file(f_obj, ext):
         return f_obj.read().decode("utf-8", errors="ignore")
     return ""
 
+def read_any_upload(f_item):
+    ext = f_item.name.split(".").pop().lower()
+    if ext != "zip":
+        return extract_from_file(f_item, ext) + "\n"
+    combined = ""
+    with zipfile.ZipFile(f_item) as z:
+        for info in z.infolist():
+            if info.filename.startswith("__MACOSX/") or info.is_dir():
+                continue
+            inner_ext = info.filename.split(".").pop().lower()
+            raw_inner = z.read(info.filename)
+            combined += extract_from_file(io.BytesIO(raw_inner), inner_ext) + "\n"
+    return combined
+
 def top_five(scored_list):
     scored_list.sort(reverse=True)
     out = list()
@@ -180,9 +194,11 @@ def analyze_limitless(txt):
     ops_out = top_five(scored_dir)
     rsk_out = top_five(scored_rsk)
 
-    # Fallback: if a document uses specialized vocabulary without standard keywords, surface top high-value sentences
     if not fin_out and not ops_out and not rsk_out and candidates:
-        fin_out = list(candidates[:5])
+        for item in candidates:
+            fin_out.append(item)
+            if len(fin_out) == 5:
+                break
 
     return fin_out, ops_out, rsk_out
 
@@ -201,14 +217,3 @@ if "fin" not in st.session_state:
     st.session_state.headers = ("Key Metrics & Quantitative Data", "Operational & Mandatory Directives", "Critical Liabilities & Risk Assessment")
 
 if uploaded_files:
-    file_list = uploaded_files if isinstance(uploaded_files, list) else list((uploaded_files,))
-    batch_name = ", ".join(f.name for f in file_list)
-
-    if st.session_state.active_fn != batch_name:
-        txt = ""
-        for f_item in file_list:
-            ext = f_item.name.split(".").pop().lower()
-            if ext == "zip":
-                with zipfile.ZipFile(f_item) as z:
-                    for info in z.infolist():
-                        if not info.filename.startswith("__MACOSX/") and not info.is_dir():
