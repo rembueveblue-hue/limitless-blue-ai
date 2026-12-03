@@ -10,7 +10,7 @@ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet
 import zipfile
 
-st.set_page_config(page_title="Limitless Blue AI", page_icon="🔷", layout="wide")
+st.set_page_config(page_title="Limitless Blue AI", page_icon="💎", layout="wide")
 
 st.markdown("""
     <style>
@@ -23,107 +23,176 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# Isolated data compilation engine prevents document generation faults on web links
+def clean_text(raw):
+    # Replace smart quotes/dashes and strip unprintable symbols that render as black boxes in PDF
+    text = raw.replace("\u2013", "-").replace("\u2014", "-").replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
+    text = re.sub(r'[^\x20-\x7E\n]', ' ', text)
+    text = re.sub(r'\s+', ' ', text).strip()
+    return text
+
+def pdf_safe(text):
+    cleaned = clean_text(text)
+    return cleaned.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
 def build_report(fmt, name, fin_data, ops_data, rsk_data):
     if "txt" in fmt:
-        rep = f"LIMITLESS BLUE RECAP:\n{name.upper()}\n" + "="*50 + "\n\n"
-        rep += "[FINANCIAL & COMMERCIAL METRICS]\n" + "\n".join([f"- {f}" for f in fin_data]) + "\n\n"
-        rep += "[OPERATIONAL & STRATEGIC DIRECTIVES]\n" + "\n".join([f"- {o}" for o in ops_data]) + "\n\n"
-        rep += "[CRITICAL LIABILITIES & RISKS]\n" + "\n".join([f"- {r}" for r in rsk_data])
-        return rep.encode('utf-8')
-    elif "docx" in fmt:
+        rep = f"LIMITLESS BLUE RECAP:\n{clean_text(name).upper()}\n" + "=" * 50 + "\n\n"
+        rep += "[KEY METRICS & QUANTITATIVE DATA]\n" + "\n".join(f"- {clean_text(f)}" for f in fin_data) + "\n\n"
+        rep += "[OPERATIONAL & MANDATORY DIRECTIVES]\n" + "\n".join(f"- {clean_text(o)}" for o in ops_data) + "\n\n"
+        rep += "[CRITICAL LIABILITIES & RISK ASSESSMENT]\n" + "\n".join(f"- {clean_text(r)}" for r in rsk_data)
+        return rep.encode("utf-8")
+    if "docx" in fmt:
         doc = Document()
-        doc.add_heading("Summary Intelligence Report", 0)
-        for title, dataset in [("Financial & Commercial Metrics", fin_data), ("Operational & Strategic Directives", ops_data), ("Liabilities & Risk Assessment", rsk_data)]:
+        doc.add_heading("Limitless Blue Executive Report", 0)
+        for title, dataset in (("Key Metrics & Quantitative Data", fin_data), ("Operational & Mandatory Directives", ops_data), ("Critical Liabilities & Risk Assessment", rsk_data)):
             doc.add_heading(title, level=1)
-            for item in dataset: doc.add_paragraph(item, style='List Bullet')
+            for item in dataset:
+                doc.add_paragraph(clean_text(item), style="List Bullet")
         out = io.BytesIO()
         doc.save(out)
         return out.getvalue()
-    else:
-        out = io.BytesIO()
-        p_doc = SimpleDocTemplate(out, pagesize=letter, title="Review")
-        stls = getSampleStyleSheet()
-        ctx = [Paragraph("<font size=22 color='#1d4ed8'><b>Limitless Blue Executive Report</b></font>", stls['Title']), Spacer(1, 15)]
-        for h, c, l in [("Financial & Commercial Metrics", "#1e3a8a", fin_data), ("Operational & Strategic Directives", "#1e3a8a", ops_data), ("Liabilities & Risk Assessment", "#7f1d1d", rsk_data)]:
-            ctx.append(Paragraph(f"<font size=14 color='{c}'><b>{h}</b></font>", stls['Heading2']))
-            for item in l: ctx.append(Paragraph(f"• {item}", stls['Normal']))
-            ctx.append(Spacer(1, 10))
-        p_doc.build(ctx)
-        return out.getvalue()
+    out = io.BytesIO()
+    p_doc = SimpleDocTemplate(out, pagesize=letter, title="Limitless Blue Executive Report")
+    stls = getSampleStyleSheet()
+    ctx = list()
+    ctx.append(Paragraph("<font size=22 color='#1d4ed8'><b>Limitless Blue Executive Report</b></font>", stls.byName.get("Title")))
+    ctx.append(Spacer(1, 15))
+    for h, c, l in (("Key Metrics & Quantitative Data", "#1e3a8a", fin_data), ("Operational & Mandatory Directives", "#1e3a8a", ops_data), ("Critical Liabilities & Risk Assessment", "#7f1d1d", rsk_data)):
+        ctx.append(Paragraph(f"<font size=14 color='{c}'><b>{h}</b></font>", stls.byName.get("Heading2")))
+        for item in l:
+            ctx.append(Paragraph(f"- {pdf_safe(item)}", stls.byName.get("Normal")))
+            ctx.append(Spacer(1, 4))
+        ctx.append(Spacer(1, 10))
+    p_doc.build(ctx)
+    return out.getvalue()
 
-st.markdown("# 🔷 Limitless Blue | Enterprise Document Intelligence Engine")
+def extract_text(raw_bytes, ext):
+    if ext == "pdf":
+        parts = list()
+        for p in PdfReader(io.BytesIO(raw_bytes)).pages:
+            parts.append(p.extract_text() or "")
+        return "\n".join(parts)
+    if ext == "docx":
+        return docx2txt.process(io.BytesIO(raw_bytes))
+    if ext == "txt":
+        return raw_bytes.decode("utf-8", errors="ignore")
+    return ""
+
+def analyze_limitless(txt):
+    # Split into clean sentences and filter out short headers/noise
+    raw_sentences = re.split(r'(?<=[\.!?])\s+|\n+', txt)
+    candidates = list()
+    seen_norm = set()
+
+    for s in raw_sentences:
+        s_clean = clean_text(s)
+        words = s_clean.split()
+        # Require at least 6 words so headings like "LIMITLESS BLUE CORP." never leak in
+        if len(words) < 6 or len(s_clean) > 480:
+            continue
+        norm = re.sub(r'\W+', '', s_clean.lower())
+        if norm not in seen_norm:
+            seen_norm.add(norm)
+            candidates.append(s_clean)
+
+    # Universal global signal patterns (any currency, any sector, worldwide)
+    num_re = re.compile(r'(\d[\d,\.]*\s?(%|percent|million|billion|usd|zar|eur|gbp|jpy|aed|cad|aud|chf|cny|inr|ngn|kes|gb|tb|mb|kg|tons|hours|days)|[$€£¥₹₦]\s?\d)', re.IGNORECASE)
+    risk_keys = ("liabilit", "breach", "damage", "nondisclosure", "nda", "comply", "compliance", "restrict", "penalt", "exclus", "waiting period", "reject", "indemnit", "terminat", "arbitrat", "default", "encumbrance", "forfeit", "vulnerab", "downtime", "infract", "injunct", "violat", "hazard", "dispute", "prohibit", "expos")
+    dir_keys = ("must", "shall", "protocol", "mandat", "requir", "authoriz", "authenticat", "procedur", "schedul", "guideline", "obligat", "deliver", "notice", "instruct", "verif", "audit", "govern", "standard", "policy", "tenet", "adhere", "cross-reference", "extract")
+    val_keys = ("revenue", "profit", "expenditure", "cost", "margin", "budget", "fee", "tariff", "limit", "benefit", "premium", "valuat", "rent", "levy", "sla", "capacity", "output", "yield", "rate", "benchmark", "index", "projected", "total", "balance", "metric", "kpi")
+
+    scored_rsk = list()
+    scored_dir = list()
+    scored_val = list()
+
+    for s in candidates:
+        low = s.lower()
+        r_score = sum(2 for k in risk_keys if k in low)
+        d_score = sum(2 for k in dir_keys if k in low)
+        v_score = sum(1 for k in val_keys if k in low)
+        if num_re.search(s):
+            v_score += 3
+
+        # Assign each sentence strictly to its single highest-scoring bucket (zero cross-pillar duplicates)
+        top = max(r_score, d_score, v_score)
+        if top == 0:
+            continue
+        if r_score == top:
+            scored_rsk.append((r_score, s))
+        elif d_score == top:
+            scored_dir.append((d_score, s))
+        else:
+            scored_val.append((v_score, s))
+
+    scored_rsk.sort(key=lambda x: x[0], reverse=True)
+    scored_dir.sort(key=lambda x: x[0], reverse=True)
+    scored_val.sort(key=lambda x: x[0], reverse=True)
+
+    fin_out = [s for _, s in scored_val[:5]]
+    ops_out = [s for _, s in scored_dir[:5]]
+    rsk_out = [s for _, s in scored_rsk[:5]]
+    return fin_out, ops_out, rsk_out
+
+st.markdown("# 💎 Limitless Blue | Enterprise Document Intelligence Engine")
 st.markdown("### Secure, localized data extraction for corporate and legal compliance evaluation.")
 st.markdown("---")
 
-uploaded_file = st.file_uploader("Upload Corporate File (PDF, DOCX, TXT, or ZIP)", type=["pdf", "docx", "txt", "zip"])
+uploaded_file = st.file_uploader("Upload Corporate File (PDF, DOCX, TXT, or ZIP)")
 
-# Persistent state initialization ensures steady execution loops across user selections
 if "fin" not in st.session_state:
-    st.session_state.fin = []
-    st.session_state.ops = []
-    st.session_state.rsk = []
+    st.session_state.fin = list()
+    st.session_state.ops = list()
+    st.session_state.rsk = list()
     st.session_state.active_fn = None
 
 if uploaded_file:
     if st.session_state.active_fn != uploaded_file.name:
-        txt, ext = "", uploaded_file.name.split(".")[-1].lower()
-        try:
-            def extract(f_obj, e):
-                if e == "pdf": return "".join([p.extract_text() or "" for p in PdfReader(f_obj).pages])
-                if e == "docx": return docx2txt.process(f_obj)
-                if e == "txt": return f_obj.read().decode("utf-8")
-                return ""
-            
-            if ext == "zip":
-                with zipfile.ZipFile(uploaded_file) as z:
-                    for info in z.infolist():
-                        if not info.filename.startswith('__MACOSX/') and not info.is_dir():
-                            inner_ext = info.filename.split(".")[-1].lower()
-                            with z.open(info) as f:
-                                txt += extract(io.BytesIO(f.read()) if inner_ext != "txt" else f, inner_ext) + "\n"
-            else:
-                txt = extract(uploaded_file, ext)
-                
-            if txt.strip():
-                sentences = re.split(r'(?<=[\.!?])\s+', txt)
-                st.session_state.fin = list(set([s.strip() for s in sentences if any(k in s.lower() for k in ["$", "zar", "r ", "revenue", "profit", "expenditure", "cost", "margin", "budget", "fee", "tariff", "limit", "co-payment", "benefit", "premium", "rent", "levy", "valuation", "sla", "%"]) and len(s.strip()) > 15]))[:5]
-                st.session_state.ops = list(set([s.strip() for s in sentences if any(k in s.lower() for k in ["protocol", "tenet", "must", "extract", "auth", "authorization", "step", "schedul", "scrub", "mandatory", "rule", "shall", "notice", "deliverable", "pmb", "treatment", "zoning", "transfer", "pipeline", "schema"]) and len(s.strip()) > 15]))[:5]
-                st.session_state.rsk = list(set([s.strip() for s in sentences if any(k in s.lower() for k in ["liabilit", "breach", "damages", "nondisclosure", "nda", "comply", "compliance", "restrict", "penalty", "exclusion", "waiting period", "rejection", "indemnit", "termination", "arbitration", "default", "encumbrance", "forfeiture", "vulnerabilit", "downtime"]) and len(s.strip()) > 15]))[:5]
-                st.session_state.active_fn = uploaded_file.name
-                st.success(f"Successfully analyzed: {uploaded_file.name}")
-            else:
-                st.warning("No readable text discovered in file contents.")
-                st.session_state.active_fn = None
-        except Exception as e:
-            st.error(f"Parsing Error: {e}")
+        file_bytes = uploaded_file.getvalue()
+        txt = ""
+        ext = uploaded_file.name.split(".").pop().lower()
+        if ext == "zip":
+            with zipfile.ZipFile(io.BytesIO(file_bytes)) as z:
+                for info in z.infolist():
+                    if not info.filename.startswith("__MACOSX/") and not info.is_dir():
+                        inner_ext = info.filename.split(".").pop().lower()
+                        with z.open(info) as f:
+                            txt += extract_text(f.read(), inner_ext) + "\n"
+        else:
+            txt = extract_text(file_bytes, ext)
+
+        if txt.strip():
+            fin_res, ops_res, rsk_res = analyze_limitless(txt)
+            st.session_state.fin = fin_res
+            st.session_state.ops = ops_res
+            st.session_state.rsk = rsk_res
+            st.session_state.active_fn = uploaded_file.name
+            st.success(f"Successfully analyzed: {uploaded_file.name}")
+        else:
+            st.warning("No readable text discovered in file contents.")
             st.session_state.active_fn = None
 
-    # Steady UI layout draws from cached computations without repeating extract sweeps
     if st.session_state.active_fn:
         st.subheader("📋 Executive Intelligence Summary")
         c1, c2 = st.columns(2)
         with c1:
-            st.markdown("#### Financial & Commercial Metrics")
-            for i in st.session_state.fin: st.markdown(f"<div class='metric-box'><b>[METRIC]</b> {i}</div>", unsafe_allow_html=True)
-            st.markdown("#### Operational & Strategic Directives")
-            for i in st.session_state.ops: st.markdown(f"<div class='metric-box'><b>[DIRECTIVE]</b> {i}</div>", unsafe_allow_html=True)
+            st.markdown("#### Key Metrics & Quantitative Data")
+            for i in st.session_state.fin:
+                st.markdown(f"<div class='metric-box'><b>[METRIC]</b> {i}</div>", unsafe_allow_html=True)
+            st.markdown("#### Operational & Mandatory Directives")
+            for i in st.session_state.ops:
+                st.markdown(f"<div class='metric-box'><b>[DIRECTIVE]</b> {i}</div>", unsafe_allow_html=True)
         with c2:
-            st.markdown("#### Legal Liabilities & Risk Assessment")
-            for i in st.session_state.rsk: st.markdown(f"<div class='risk-box'><b>[CRITICAL RISK]</b> {i}</div>", unsafe_allow_html=True)
-            
-        st.bar_chart(pd.DataFrame({"Metrics": ["Metrics", "Directives", "Risks"], "Count": [len(st.session_state.fin), len(st.session_state.ops), len(st.session_state.rsk)]}), x="Metrics", y="Count", use_container_width=True)
+            st.markdown("#### Critical Liabilities & Risk Assessment")
+            for i in st.session_state.rsk:
+                st.markdown(f"<div class='risk-box'><b>[CRITICAL RISK]</b> {i}</div>", unsafe_allow_html=True)
+
+        chart_df = pd.DataFrame({
+            "Metrics": list(("Metrics", "Directives", "Risks")),
+            "Count": list((len(st.session_state.fin), len(st.session_state.ops), len(st.session_state.rsk)))
+        })
+        st.bar_chart(chart_df, x="Metrics", y="Count", use_container_width=True)
         st.markdown("---")
-        
+
         st.subheader("📥 Export Intelligence Report Hub")
-        fmt = st.selectbox("Select Export Format Preference:", ["Portable Document Format (.pdf)", "Microsoft Word (.docx)", "Plain Text Document (.txt)"])
-        ext_m = "pdf" if "pdf" in fmt else "docx" if "docx" in fmt else "txt"
-        
-        st.download_button(
-            label=f"📥 Download Summary Report (.{ext_m})", 
-            data=build_report(ext_m, uploaded_file.name, st.session_state.fin, st.session_state.ops, st.session_state.rsk), 
-            file_name=f"Intel_Report_{uploaded_file.name}.{ext_m}", 
-            mime=f"application/{ext_m}" if ext_m != "txt" else "text/plain"
-        )
-else:
-    st.session_state.fin, st.session_state.ops, st.session_state.rsk, st.session_state.active_fn = [], [], [], None
+        fmt_options = list(("Portable Document Format (.pdf)", "Microsoft Word (.docx)", "Plain Text Document (.txt)"))
+        fmt = st.selectbox("Select Export Format Preference:", fmt_options)
