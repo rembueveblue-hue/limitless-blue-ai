@@ -24,7 +24,6 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 def clean_text(raw):
-    # Only strip black-box bullet symbols; keep all words and characters intact
     bad_chars = ("\u25a0", "\u25aa", "\u25ab", "\u25cf", "\u2022", "\u25c6", "\uf0b7", "\x00")
     text = str(raw)
     for ch in bad_chars:
@@ -37,17 +36,59 @@ def pdf_safe(text):
     cleaned = clean_text(text)
     return cleaned.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-def build_report(fmt, name, fin_data, ops_data, rsk_data):
+def discover_subject(txt):
+    # Dynamically extracts the core subject terms directly from ANY uploaded document worldwide
+    stop_words = {
+        "the", "and", "for", "that", "with", "this", "from", "are", "was", "were", "have", "has",
+        "had", "will", "shall", "must", "may", "can", "could", "would", "should", "into", "onto",
+        "upon", "under", "over", "between", "through", "during", "before", "after", "above", "below",
+        "each", "every", "all", "any", "both", "such", "other", "than", "then", "also", "only",
+        "which", "their", "there", "these", "those", "where", "when", "while", "being", "been",
+        "not", "but", "per", "via", "against", "within", "without", "section", "page", "document",
+        "report", "total", "including", "based", "related", "following", "accordance", "pursuant"
+    }
+    words = re.findall(r'\b[a-zA-Z]{4,}\b', txt.lower())
+    counts = dict()
+    for w in words:
+        if w not in stop_words:
+            counts[w] = counts.get(w, 0) + 1
+
+    ranked = list()
+    for w, c in counts.items():
+        ranked.append((c, w))
+    ranked.sort(reverse=True)
+
+    top_terms = list()
+    for _, w in ranked:
+        top_terms.append(w.capitalize())
+        if len(top_terms) == 2:
+            break
+
+    if len(top_terms) == 2:
+        subject_label = f"{top_terms[0]} & {top_terms[1]}"
+    elif len(top_terms) == 1:
+        subject_label = top_terms[0]
+    else:
+        subject_label = "Enterprise"
+
+    h1 = f"{subject_label} Metrics & Quantitative Data"
+    h2 = f"{subject_label} Protocols & Mandatory Directives"
+    h3 = f"{subject_label} Liabilities & Risk Assessment"
+    return subject_label, (h1, h2, h3)
+
+def build_report(fmt, name, subject, headers, fin_data, ops_data, rsk_data):
+    h1, h2, h3 = headers
     if "txt" in fmt:
-        rep = f"LIMITLESS BLUE RECAP:\n{clean_text(name).upper()}\n" + "=" * 50 + "\n\n"
-        rep += "[KEY METRICS & QUANTITATIVE DATA]\n" + "\n".join(f"- {clean_text(f)}" for f in fin_data) + "\n\n"
-        rep += "[OPERATIONAL & MANDATORY DIRECTIVES]\n" + "\n".join(f"- {clean_text(o)}" for o in ops_data) + "\n\n"
-        rep += "[CRITICAL LIABILITIES & RISK ASSESSMENT]\n" + "\n".join(f"- {clean_text(r)}" for r in rsk_data)
+        rep = f"LIMITLESS BLUE INTELLIGENCE BRIEF | {subject.upper()}\nSource: {clean_text(name)}\n" + "=" * 55 + "\n\n"
+        rep += f"[{h1.upper()}]\n" + "\n".join(f"- {clean_text(f)}" for f in fin_data) + "\n\n"
+        rep += f"[{h2.upper()}]\n" + "\n".join(f"- {clean_text(o)}" for o in ops_data) + "\n\n"
+        rep += f"[{h3.upper()}]\n" + "\n".join(f"- {clean_text(r)}" for r in rsk_data)
         return rep.encode("utf-8")
+
     if "docx" in fmt:
         doc = Document()
-        doc.add_heading("Limitless Blue Executive Report", 0)
-        for title, dataset in (("Key Metrics & Quantitative Data", fin_data), ("Operational & Mandatory Directives", ops_data), ("Critical Liabilities & Risk Assessment", rsk_data)):
+        doc.add_heading(f"Limitless Blue | {subject} Intelligence Report", 0)
+        for title, dataset in ((h1, fin_data), (h2, ops_data), (h3, rsk_data)):
             doc.add_heading(title, level=1)
             for item in dataset:
                 doc.add_paragraph(clean_text(item), style="List Bullet")
@@ -57,15 +98,17 @@ def build_report(fmt, name, fin_data, ops_data, rsk_data):
 
     out = io.BytesIO()
     p_doc = SimpleDocTemplate(out, pagesize=letter, title="Limitless Blue Executive Report")
-    title_style = ParagraphStyle("LBTitle", fontName="Helvetica-Bold", fontSize=20, leading=24, spaceAfter=12)
+    title_style = ParagraphStyle("LBTitle", fontName="Helvetica-Bold", fontSize=19, leading=24, spaceAfter=6)
+    sub_style = ParagraphStyle("LBSub", fontName="Helvetica", fontSize=10, leading=14, spaceAfter=12)
     head_style = ParagraphStyle("LBHead", fontName="Helvetica-Bold", fontSize=13, leading=17, spaceBefore=10, spaceAfter=6)
     body_style = ParagraphStyle("LBBody", fontName="Helvetica", fontSize=10, leading=14, spaceAfter=4)
 
     ctx = list()
     ctx.append(Paragraph("<font color='#1d4ed8'><b>Limitless Blue Executive Report</b></font>", title_style))
-    ctx.append(Spacer(1, 10))
-    for h, c, l in (("Key Metrics & Quantitative Data", "#1e3a8a", fin_data), ("Operational & Mandatory Directives", "#1e3a8a", ops_data), ("Critical Liabilities & Risk Assessment", "#7f1d1d", rsk_data)):
-        ctx.append(Paragraph(f"<font color='{c}'><b>{h}</b></font>", head_style))
+    ctx.append(Paragraph(f"<font color='#475569'>Subject Focus: {pdf_safe(subject)} | Source: {pdf_safe(name)}</font>", sub_style))
+    ctx.append(Spacer(1, 6))
+    for h, c, l in ((h1, "#1e3a8a", fin_data), (h2, "#1e3a8a", ops_data), (h3, "#7f1d1d", rsk_data)):
+        ctx.append(Paragraph(f"<font color='{c}'><b>{pdf_safe(h)}</b></font>", head_style))
         for item in l:
             ctx.append(Paragraph(f"- {pdf_safe(item)}", body_style))
         ctx.append(Spacer(1, 8))
@@ -109,9 +152,9 @@ def analyze_limitless(txt):
             candidates.append(s_clean)
 
     num_re = re.compile(r'(\d[\d,\.]*\s?(%|percent|million|billion|usd|zar|eur|gbp|jpy|aed|cad|aud|chf|cny|inr|ngn|kes|gb|tb|mb|kg|tons|hours|days)|[$€£¥₹₦]\s?\d)', re.IGNORECASE)
-    risk_keys = ("liabilit", "breach", "damage", "nondisclosure", "nda", "comply", "compliance", "restrict", "penalt", "exclus", "waiting period", "reject", "indemnit", "terminat", "arbitrat", "default", "encumbrance", "forfeit", "vulnerab", "downtime", "infract", "injunct", "violat", "hazard", "dispute", "prohibit", "expos")
-    dir_keys = ("must", "shall", "protocol", "mandat", "requir", "authoriz", "authenticat", "procedur", "schedul", "guideline", "obligat", "deliver", "notice", "instruct", "verif", "audit", "govern", "standard", "policy", "tenet", "adhere", "cross-reference", "extract")
-    val_keys = ("revenue", "profit", "expenditure", "cost", "margin", "budget", "fee", "tariff", "limit", "benefit", "premium", "valuat", "rent", "levy", "sla", "capacity", "output", "yield", "rate", "benchmark", "index", "projected", "total", "balance", "metric", "kpi")
+    risk_keys = ("liabilit", "breach", "damage", "nondisclosure", "nda", "comply", "compliance", "restrict", "penalt", "exclus", "waiting period", "reject", "indemnit", "terminat", "arbitrat", "default", "encumbrance", "forfeit", "vulnerab", "downtime", "infract", "injunct", "violat", "hazard", "dispute", "prohibit", "expos", "risk", "fail")
+    dir_keys = ("must", "shall", "protocol", "mandat", "requir", "authoriz", "authenticat", "procedur", "schedul", "guideline", "obligat", "deliver", "notice", "instruct", "verif", "audit", "govern", "standard", "policy", "tenet", "adhere", "cross-reference", "extract", "step", "process")
+    val_keys = ("revenue", "profit", "expenditure", "cost", "margin", "budget", "fee", "tariff", "limit", "benefit", "premium", "valuat", "rent", "levy", "sla", "capacity", "output", "yield", "rate", "benchmark", "index", "projected", "total", "balance", "metric", "kpi", "amount", "volume", "target")
 
     scored_rsk = list()
     scored_dir = list()
@@ -148,6 +191,8 @@ if "fin" not in st.session_state:
     st.session_state.ops = list()
     st.session_state.rsk = list()
     st.session_state.active_fn = None
+    st.session_state.subject = "Enterprise"
+    st.session_state.headers = ("Key Metrics & Quantitative Data", "Operational & Mandatory Directives", "Critical Liabilities & Risk Assessment")
 
 if uploaded_file:
     if st.session_state.active_fn != uploaded_file.name:
@@ -165,41 +210,4 @@ if uploaded_file:
             txt = extract_text(file_bytes, ext)
 
         if txt.strip():
-            fin_res, ops_res, rsk_res = analyze_limitless(txt)
-            st.session_state.fin = fin_res
-            st.session_state.ops = ops_res
-            st.session_state.rsk = rsk_res
-            st.session_state.active_fn = uploaded_file.name
-            st.success(f"Successfully analyzed: {uploaded_file.name}")
-        else:
-            st.warning("No readable text discovered in file contents.")
-            st.session_state.active_fn = None
-
-    if st.session_state.active_fn:
-        st.subheader("📋 Executive Intelligence Summary")
-        c1, c2 = st.columns(2)
-        with c1:
-            st.markdown("#### Key Metrics & Quantitative Data")
-            for i in st.session_state.fin:
-                st.markdown(f"<div class='metric-box'><b>[METRIC]</b> {i}</div>", unsafe_allow_html=True)
-            st.markdown("#### Operational & Mandatory Directives")
-            for i in st.session_state.ops:
-                st.markdown(f"<div class='metric-box'><b>[DIRECTIVE]</b> {i}</div>", unsafe_allow_html=True)
-        with c2:
-            st.markdown("#### Critical Liabilities & Risk Assessment")
-            for i in st.session_state.rsk:
-                st.markdown(f"<div class='risk-box'><b>[CRITICAL RISK]</b> {i}</div>", unsafe_allow_html=True)
-
-        chart_df = pd.DataFrame({
-            "Metrics": list(("Metrics", "Directives", "Risks")),
-            "Count": list((len(st.session_state.fin), len(st.session_state.ops), len(st.session_state.rsk)))
-        })
-        st.bar_chart(chart_df, x="Metrics", y="Count", use_container_width=True)
-        st.markdown("---")
-
-        st.subheader("📥 Export Intelligence Report Hub")
-        fmt_options = list(("Portable Document Format (.pdf)", "Microsoft Word (.docx)", "Plain Text Document (.txt)"))
-        fmt = st.selectbox("Select Export Format Preference:", fmt_options)
-        ext_m = "pdf" if "pdf" in fmt else "docx" if "docx" in fmt else "txt"
-
-        st.download_button(
+            subj, hdrs = discover_subject(txt)
