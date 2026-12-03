@@ -37,7 +37,6 @@ def pdf_safe(text):
     return cleaned.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 def discover_subject(txt):
-    # Dynamically extracts the core subject terms directly from ANY uploaded document worldwide
     stop_words = {
         "the", "and", "for", "that", "with", "this", "from", "are", "was", "were", "have", "has",
         "had", "will", "shall", "must", "may", "can", "could", "would", "should", "into", "onto",
@@ -65,9 +64,9 @@ def discover_subject(txt):
             break
 
     if len(top_terms) == 2:
-        subject_label = f"{top_terms[0]} & {top_terms[1]}"
+        subject_label = " & ".join(top_terms)
     elif len(top_terms) == 1:
-        subject_label = top_terms[0]
+        subject_label = next(iter(top_terms))
     else:
         subject_label = "Enterprise"
 
@@ -211,3 +210,5 @@ if uploaded_file:
 
         if txt.strip():
             subj, hdrs = discover_subject(txt)
+            fin_res, ops_res, rsk_res = analyze_limitless(txt)
+            st.session_state.fin = fin_res
