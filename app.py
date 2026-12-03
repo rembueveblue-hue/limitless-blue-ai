@@ -114,16 +114,16 @@ def build_report(fmt, name, subject, headers, fin_data, ops_data, rsk_data):
     p_doc.build(ctx)
     return out.getvalue()
 
-def extract_text(raw_bytes, ext):
+def extract_from_file(f_obj, ext):
     if ext == "pdf":
         parts = list()
-        for p in PdfReader(io.BytesIO(raw_bytes)).pages:
+        for p in PdfReader(f_obj).pages:
             parts.append(p.extract_text() or "")
         return "\n".join(parts)
     if ext == "docx":
-        return docx2txt.process(io.BytesIO(raw_bytes))
+        return docx2txt.process(f_obj)
     if ext == "txt":
-        return raw_bytes.decode("utf-8", errors="ignore")
+        return f_obj.read().decode("utf-8", errors="ignore")
     return ""
 
 def top_five(scored_list):
@@ -142,8 +142,7 @@ def analyze_limitless(txt):
 
     for s in raw_sentences:
         s_clean = clean_text(s)
-        words = s_clean.split()
-        if len(words) < 6 or len(s_clean) > 480:
+        if len(s_clean) <= 18 or len(s_clean) > 500:
             continue
         norm = re.sub(r'\W+', '', s_clean.lower())
         if norm not in seen_norm:
@@ -177,13 +176,21 @@ def analyze_limitless(txt):
         else:
             scored_val.append((v_score, s))
 
-    return top_five(scored_val), top_five(scored_dir), top_five(scored_rsk)
+    fin_out = top_five(scored_val)
+    ops_out = top_five(scored_dir)
+    rsk_out = top_five(scored_rsk)
+
+    # Fallback: if a document uses specialized vocabulary without standard keywords, surface top high-value sentences
+    if not fin_out and not ops_out and not rsk_out and candidates:
+        fin_out = list(candidates[:5])
+
+    return fin_out, ops_out, rsk_out
 
 st.markdown("# 💎 Limitless Blue | Enterprise Document Intelligence Engine")
 st.markdown("### Secure, localized data extraction for corporate and legal compliance evaluation.")
 st.markdown("---")
 
-uploaded_file = st.file_uploader("Upload Corporate File (PDF, DOCX, TXT, or ZIP)")
+uploaded_files = st.file_uploader("Upload Corporate File (PDF, DOCX, TXT, or ZIP)", accept_multiple_files=True)
 
 if "fin" not in st.session_state:
     st.session_state.fin = list()
@@ -193,22 +200,15 @@ if "fin" not in st.session_state:
     st.session_state.subject = "Enterprise"
     st.session_state.headers = ("Key Metrics & Quantitative Data", "Operational & Mandatory Directives", "Critical Liabilities & Risk Assessment")
 
-if uploaded_file:
-    if st.session_state.active_fn != uploaded_file.name:
-        file_bytes = uploaded_file.getvalue()
-        txt = ""
-        ext = uploaded_file.name.split(".").pop().lower()
-        if ext == "zip":
-            with zipfile.ZipFile(io.BytesIO(file_bytes)) as z:
-                for info in z.infolist():
-                    if not info.filename.startswith("__MACOSX/") and not info.is_dir():
-                        inner_ext = info.filename.split(".").pop().lower()
-                        with z.open(info) as f:
-                            txt += extract_text(f.read(), inner_ext) + "\n"
-        else:
-            txt = extract_text(file_bytes, ext)
+if uploaded_files:
+    file_list = uploaded_files if isinstance(uploaded_files, list) else list((uploaded_files,))
+    batch_name = ", ".join(f.name for f in file_list)
 
-        if txt.strip():
-            subj, hdrs = discover_subject(txt)
-            fin_res, ops_res, rsk_res = analyze_limitless(txt)
-            st.session_state.fin = fin_res
+    if st.session_state.active_fn != batch_name:
+        txt = ""
+        for f_item in file_list:
+            ext = f_item.name.split(".").pop().lower()
+            if ext == "zip":
+                with zipfile.ZipFile(f_item) as z:
+                    for info in z.infolist():
+                        if not info.filename.startswith("__MACOSX/") and not info.is_dir():
