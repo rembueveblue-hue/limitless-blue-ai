@@ -24,16 +24,24 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 def clean_text(s):
-    for ch in ("\u25a0", "\u25aa", "\u25ab", "\u25cf", "\u2022", "\u25c6", "\uf0b7", "\x00"):
-        s = s.replace(ch, "")
-    s = s.replace("\ufb01", "fi").replace("\ufb02", "fl")
-    s = re.sub(r'\bfi\s+([a-z])', r'fi\1', s)
-    s = re.sub(r'\bfl\s+([a-z])', r'fl\1', s)
-    return re.sub(r'\s+', ' ', s).strip()
+    s = str(s).replace("\ufb01", "fi").replace("\ufb02", "fl")
+    s = s.replace("\u2013", "-").replace("\u2014", "-").replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
+    # Keep only standard printable characters (eliminates 100% of black boxes ■)
+    kept = list()
+    for ch in s:
+        code = ord(ch)
+        if 32 <= code <= 126:
+            kept.append(ch)
+        else:
+            kept.append(" ")
+    cleaned = "".join(kept)
+    cleaned = re.sub(r'\bfi\s+([a-z])', r'fi\1', cleaned)
+    cleaned = re.sub(r'\bfl\s+([a-z])', r'fl\1', cleaned)
+    return re.sub(r'\s+', ' ', cleaned).strip()
 
 def build_report(fmt, name, fin_data, ops_data, rsk_data):
     if "txt" in fmt:
-        rep = f"LIMITLESS BLUE SUMMARY:\n{name.upper()}\n" + "=" * 50 + "\n\n"
+        rep = f"LIMITLESS BLUE SUMMARY:\n{clean_text(name).upper()}\n" + "=" * 50 + "\n\n"
         rep += "[KEY METRICS & FIGURES]\n" + "\n".join(f"- {clean_text(f)}" for f in fin_data) + "\n\n"
         rep += "[KEY DIRECTIVES & ACTIONS]\n" + "\n".join(f"- {clean_text(o)}" for o in ops_data) + "\n\n"
         rep += "[CRITICAL RISKS & COMPLIANCE]\n" + "\n".join(f"- {clean_text(r)}" for r in rsk_data)
