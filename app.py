@@ -26,7 +26,6 @@ st.markdown("""
 def clean_text(s):
     s = str(s).replace("\ufb01", "fi").replace("\ufb02", "fl")
     s = s.replace("\u2013", "-").replace("\u2014", "-").replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
-    # Keep only standard printable characters (eliminates 100% of black boxes ■)
     kept = list()
     for ch in s:
         code = ord(ch)
@@ -34,10 +33,17 @@ def clean_text(s):
             kept.append(ch)
         else:
             kept.append(" ")
-    cleaned = "".join(kept)
-    cleaned = re.sub(r'\bfi\s+([a-z])', r'fi\1', cleaned)
-    cleaned = re.sub(r'\bfl\s+([a-z])', r'fl\1', cleaned)
-    return re.sub(r'\s+', ' ', cleaned).strip()
+    cleaned = re.sub(r'\s+', ' ', "".join(kept)).strip()
+    # Fix PDF ligature word splits cleanly without regex brackets
+    for bad, good in (
+        ("fi c", "fic"), ("fi l", "fil"), ("fi n", "fin"), ("fi r", "fir"), ("fi t", "fit"),
+        ("fi d", "fid"), ("fi g", "fig"), ("fi e", "fie"), ("fi s", "fis"), ("fi v", "fiv"),
+        ("fl u", "flu"), ("fl e", "fle"), ("fl o", "flo"), ("fl a", "fla"), ("fl i", "fli")
+    ):
+        cleaned = cleaned.replace(bad, good)
+    # Strip trailing list numbers like "- 2)" or "2)" at start of sentence
+    cleaned = re.sub(r'^\d+\)\s*', '', cleaned)
+    return cleaned.strip()
 
 def build_report(fmt, name, fin_data, ops_data, rsk_data):
     if "txt" in fmt:
@@ -123,7 +129,10 @@ if uploaded_file:
             fin_l, ops_l, rsk_l = list(), list(), list()
             for raw_s in sentences:
                 s = clean_text(raw_s)
-                if len(s) < 25 or len(s) > 450 or s in used:
+                if "ABSTRACT " in s:
+                    s = s.split("ABSTRACT ").pop().strip()
+                # Skip noisy running page headers containing pipe separators
+                if "|" in s or len(s) < 25 or len(s) > 420 or s in used:
                     continue
                 low = s.lower()
                 if any(k in low for k in k_rsk) and len(rsk_l) < 5:
@@ -139,7 +148,7 @@ if uploaded_file:
             if not fin_l and not ops_l and not rsk_l:
                 for raw_s in sentences:
                     s = clean_text(raw_s)
-                    if 25 <= len(s) <= 450 and s not in used:
+                    if "|" not in s and 25 <= len(s) <= 420 and s not in used:
                         fin_l.append(s)
                         used.add(s)
                         if len(fin_l) == 5:
@@ -178,9 +187,3 @@ if uploaded_file:
 
         st.download_button(
             label=f"📥 Download Summary Report (.{ext_m})",
-            data=build_report(ext_m, uploaded_file.name, st.session_state.fin, st.session_state.ops, st.session_state.rsk),
-            file_name=f"Intel_Report_{uploaded_file.name}.{ext_m}",
-            mime=f"application/{ext_m}" if ext_m != "txt" else "text/plain"
-        )
-else:
-    st.session_state.fin, st.session_state.ops, st.session_state.rsk, st.session_state.active_fn = list(), list(), list(), None
