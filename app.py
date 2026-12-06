@@ -14,8 +14,8 @@ st.set_page_config(page_title="Limitless Blue AI", page_icon="🔷", layout="wid
 
 st.markdown("""
     <style>
-    h1 { color: #4e8cff; font-family: 'Helvetica Neue', sans-serif; font-weight: 700; }
-    h3 { color: var(--text-color); font-weight: 400; opacity: 0.8; }
+    h1 { color: #f8fafc; font-family: 'Helvetica Neue', sans-serif; font-weight: 700; }
+    h3 { color: var(--text-color); font-weight: 400; opacity: 0.9; }
     h4 { color: var(--text-color); border-bottom: 2px solid #1d4ed8; padding-bottom: 6px; margin-top: 15px; }
     .stButton>button { background-color: #1d4ed8; color: white; border-radius: 6px; width: 100%; height: 45px; font-weight: bold; border: none; }
     .metric-box { padding: 14px; background-color: rgba(78, 140, 255, 0.12); color: var(--text-color); border-radius: 8px; margin: 10px 0; border-left: 4px solid #4e8cff; font-size: 14px; line-height: 1.6; }
@@ -34,14 +34,12 @@ def clean_text(s):
         else:
             kept.append(" ")
     cleaned = re.sub(r'\s+', ' ', "".join(kept)).strip()
-    # Fix PDF ligature word splits cleanly without regex brackets
     for bad, good in (
         ("fi c", "fic"), ("fi l", "fil"), ("fi n", "fin"), ("fi r", "fir"), ("fi t", "fit"),
         ("fi d", "fid"), ("fi g", "fig"), ("fi e", "fie"), ("fi s", "fis"), ("fi v", "fiv"),
         ("fl u", "flu"), ("fl e", "fle"), ("fl o", "flo"), ("fl a", "fla"), ("fl i", "fli")
     ):
         cleaned = cleaned.replace(bad, good)
-    # Strip trailing list numbers like "- 2)" or "2)" at start of sentence
     cleaned = re.sub(r'^\d+\)\s*', '', cleaned)
     return cleaned.strip()
 
@@ -131,7 +129,6 @@ if uploaded_file:
                 s = clean_text(raw_s)
                 if "ABSTRACT " in s:
                     s = s.split("ABSTRACT ").pop().strip()
-                # Skip noisy running page headers containing pipe separators
                 if "|" in s or len(s) < 25 or len(s) > 420 or s in used:
                     continue
                 low = s.lower()
@@ -184,6 +181,6 @@ if uploaded_file:
         st.subheader("📥 Export Intelligence Report Hub")
         fmt = st.selectbox("Select Export Format Preference:", list(("Portable Document Format (.pdf)", "Microsoft Word (.docx)", "Plain Text Document (.txt)")))
         ext_m = "pdf" if "pdf" in fmt else "docx" if "docx" in fmt else "txt"
-
-        st.download_button(
-            label=f"📥 Download Summary Report (.{ext_m})",
+        report_bytes = build_report(ext_m, uploaded_file.name, st.session_state.fin, st.session_state.ops, st.session_state.rsk)
+        st.download_button(label=f"📥 Download Summary Report (.{ext_m})", data=report_bytes, file_name=f"Intel_Report_{uploaded_file.name}.{ext_m}", mime=f"application/{ext_m}" if ext_m != "txt" else "text/plain")
+else:
