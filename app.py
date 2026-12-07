@@ -14,12 +14,14 @@ st.set_page_config(page_title="Limitless Blue AI", page_icon="🔷", layout="wid
 
 st.markdown("""
     <style>
-    h1 { color: #4e8cff; font-family: 'Helvetica Neue', sans-serif; font-weight: 700; }
-    h3 { color: var(--text-color); font-weight: 400; opacity: 0.85; }
-    h4 { color: var(--text-color); border-bottom: 2px solid #1d4ed8; padding-bottom: 6px; margin-top: 15px; }
-    .stButton>button { background-color: #1d4ed8; color: white; border-radius: 6px; width: 100%; height: 45px; font-weight: bold; border: none; }
-    .metric-box { padding: 14px; background-color: rgba(78, 140, 255, 0.12); color: var(--text-color); border-radius: 8px; margin: 10px 0; border-left: 4px solid #4e8cff; font-size: 14px; line-height: 1.6; }
-    .risk-box { padding: 14px; background-color: rgba(239, 68, 68, 0.12); color: var(--text-color); border-radius: 8px; margin: 10px 0; border-left: 4px solid #ef4444; font-size: 14px; line-height: 1.6; }
+    .stApp { background-color: #060913 !important; }
+    h1, .stMarkdown h1 { color: #38bdf8 !important; font-family: 'Helvetica Neue', sans-serif !important; font-weight: 800 !important; letter-spacing: -0.5px !important; }
+    h3, .stMarkdown h3 { color: #f8fafc !important; font-weight: 500 !important; opacity: 1 !important; }
+    h4, .stMarkdown h4 { color: #ffffff !important; font-weight: 700 !important; border-bottom: 2px solid #0284c7 !important; padding-bottom: 6px; margin-top: 15px; }
+    hr { border-color: #1e293b !important; }
+    .stButton>button, .stDownloadButton>button { background-color: #0284c7 !important; color: #ffffff !important; border-radius: 6px; width: 100%; height: 48px; font-weight: 800 !important; border: 1px solid #38bdf8 !important; }
+    .metric-box { padding: 14px; background-color: #0f172a; color: #f1f5f9; border-radius: 8px; margin: 10px 0; border: 1px solid #1e293b; border-left: 5px solid #38bdf8; font-size: 14px; line-height: 1.6; }
+    .risk-box { padding: 14px; background-color: #0f172a; color: #f1f5f9; border-radius: 8px; margin: 10px 0; border: 1px solid #1e293b; border-left: 5px solid #f43f5e; font-size: 14px; line-height: 1.6; }
     </style>
 """, unsafe_allow_html=True)
 
@@ -69,9 +71,9 @@ def build_report(fmt, name, fin_data, ops_data, rsk_data):
     n_style = stls.byName.get("Normal")
 
     ctx = list()
-    ctx.append(Paragraph("<font size=20 color='#1d4ed8'><b>Limitless Blue Executive Summary</b></font>", t_style))
+    ctx.append(Paragraph("<font size=20 color='#0284c7'><b>Limitless Blue Executive Summary</b></font>", t_style))
     ctx.append(Spacer(1, 12))
-    for h, c, l in (("Key Metrics & Figures", "#1e3a8a", fin_data), ("Key Directives & Actions", "#1e3a8a", ops_data), ("Critical Risks & Compliance", "#7f1d1d", rsk_data)):
+    for h, c, l in (("Key Metrics & Figures", "#0369a1", fin_data), ("Key Directives & Actions", "#0369a1", ops_data), ("Critical Risks & Compliance", "#be123c", rsk_data)):
         ctx.append(Paragraph(f"<font size=13 color='{c}'><b>{h}</b></font>", h_style))
         for item in l:
             safe_txt = clean_text(item).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -96,7 +98,7 @@ st.markdown("# 🔷 Limitless Blue | Enterprise Document Intelligence Engine")
 st.markdown("### Secure, localized data extraction for corporate and legal compliance evaluation.")
 st.markdown("---")
 
-uploaded_file = st.file_uploader("Upload Corporate File (PDF, DOCX, TXT, or ZIP)")
+uploaded_file = st.file_uploader("Upload Corporate Files (PDF, DOCX, TXT, or ZIP Archive)", type=list(("pdf", "docx", "txt", "zip")))
 
 if "fin" not in st.session_state:
     st.session_state.fin = list()
@@ -188,6 +190,3 @@ if uploaded_file:
         st.markdown("---")
 
         st.subheader("📥 Export Intelligence Report Hub")
-        fmt = st.selectbox("Select Export Format Preference:", list(("Portable Document Format (.pdf)", "Microsoft Word (.docx)", "Plain Text Document (.txt)")))
-        ext_m = "pdf" if "pdf" in fmt else "docx" if "docx" in fmt else "txt"
-        clean_base = uploaded_file.name.rsplit(".", 1).pop(0)
