@@ -101,6 +101,12 @@ if "fin" not in st.session_state:
     st.session_state.rsk = list()
     st.session_state.active_fn = None
 
+if not uploaded_file:
+    st.session_state.fin = list()
+    st.session_state.ops = list()
+    st.session_state.rsk = list()
+    st.session_state.active_fn = None
+
 if uploaded_file:
     if st.session_state.active_fn != uploaded_file.name:
         txt = ""
@@ -182,5 +188,3 @@ if uploaded_file:
         fmt = st.selectbox("Select Export Format Preference:", list(("Portable Document Format (.pdf)", "Microsoft Word (.docx)", "Plain Text Document (.txt)")))
         ext_m = "pdf" if "pdf" in fmt else "docx" if "docx" in fmt else "txt"
         report_bytes = build_report(ext_m, uploaded_file.name, st.session_state.fin, st.session_state.ops, st.session_state.rsk)
-        st.download_button(label=f"📥 Download Summary Report (.{ext_m})", data=report_bytes, file_name=f"Intel_Report_{uploaded_file.name}.{ext_m}", mime=f"application/{ext_m}" if ext_m != "txt" else "text/plain")
-else:
