@@ -7,15 +7,15 @@ import pandas as pd
 from docx import Document
 from reportlab.lib.pagesizes import letter
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
-from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.styles import getSampleStyleSheet
 import zipfile
 
 st.set_page_config(page_title="Limitless Blue AI", page_icon="🔷", layout="wide")
 
 st.markdown("""
     <style>
-    h1 { color: #f8fafc; font-family: 'Helvetica Neue', sans-serif; font-weight: 700; }
-    h3 { color: var(--text-color); font-weight: 400; opacity: 0.9; }
+    h1 { color: #4e8cff; font-family: 'Helvetica Neue', sans-serif; font-weight: 700; }
+    h3 { color: var(--text-color); font-weight: 400; opacity: 0.85; }
     h4 { color: var(--text-color); border-bottom: 2px solid #1d4ed8; padding-bottom: 6px; margin-top: 15px; }
     .stButton>button { background-color: #1d4ed8; color: white; border-radius: 6px; width: 100%; height: 45px; font-weight: bold; border: none; }
     .metric-box { padding: 14px; background-color: rgba(78, 140, 255, 0.12); color: var(--text-color); border-radius: 8px; margin: 10px 0; border-left: 4px solid #4e8cff; font-size: 14px; line-height: 1.6; }
@@ -62,18 +62,21 @@ def build_report(fmt, name, fin_data, ops_data, rsk_data):
         return out.getvalue()
 
     out = io.BytesIO()
-    p_doc = SimpleDocTemplate(out, pagesize=letter, title="Limitless Blue Summary")
-    t_st = ParagraphStyle("T", fontName="Helvetica-Bold", fontSize=20, leading=24, spaceAfter=12)
-    h_st = ParagraphStyle("H", fontName="Helvetica-Bold", fontSize=14, leading=18, spaceBefore=10, spaceAfter=6)
-    b_st = ParagraphStyle("B", fontName="Helvetica", fontSize=10, leading=14, spaceAfter=4)
+    p_doc = SimpleDocTemplate(out, pagesize=letter, title="Limitless Blue Executive Summary")
+    stls = getSampleStyleSheet()
+    t_style = stls.byName.get("Title")
+    h_style = stls.byName.get("Heading2")
+    n_style = stls.byName.get("Normal")
 
-    ctx = list((Paragraph("<font color='#1d4ed8'><b>Limitless Blue Executive Summary</b></font>", t_st), Spacer(1, 10)))
+    ctx = list()
+    ctx.append(Paragraph("<font size=20 color='#1d4ed8'><b>Limitless Blue Executive Summary</b></font>", t_style))
+    ctx.append(Spacer(1, 12))
     for h, c, l in (("Key Metrics & Figures", "#1e3a8a", fin_data), ("Key Directives & Actions", "#1e3a8a", ops_data), ("Critical Risks & Compliance", "#7f1d1d", rsk_data)):
-        ctx.append(Paragraph(f"<font color='{c}'><b>{h}</b></font>", h_st))
+        ctx.append(Paragraph(f"<font size=13 color='{c}'><b>{h}</b></font>", h_style))
         for item in l:
             safe_txt = clean_text(item).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            ctx.append(Paragraph(f"- {safe_txt}", b_st))
-        ctx.append(Spacer(1, 8))
+            ctx.append(Paragraph(f"- {safe_txt}", n_style))
+        ctx.append(Spacer(1, 10))
     p_doc.build(ctx)
     return out.getvalue()
 
@@ -187,4 +190,4 @@ if uploaded_file:
         st.subheader("📥 Export Intelligence Report Hub")
         fmt = st.selectbox("Select Export Format Preference:", list(("Portable Document Format (.pdf)", "Microsoft Word (.docx)", "Plain Text Document (.txt)")))
         ext_m = "pdf" if "pdf" in fmt else "docx" if "docx" in fmt else "txt"
-        report_bytes = build_report(ext_m, uploaded_file.name, st.session_state.fin, st.session_state.ops, st.session_state.rsk)
+        clean_base = uploaded_file.name.rsplit(".", 1).pop(0)
