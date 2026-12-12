@@ -106,85 +106,89 @@ if not uploaded_file:
     st.session_state.ops = list()
     st.session_state.rsk = list()
     st.session_state.active_fn = None
+    st.stop()
 
-if uploaded_file:
-    if st.session_state.active_fn != uploaded_file.name:
-        txt = ""
-        ext = uploaded_file.name.split(".").pop().lower()
-        if ext == "zip":
-            with zipfile.ZipFile(uploaded_file) as z:
-                for info in z.infolist():
-                    if not info.filename.startswith("__MACOSX/") and not info.is_dir():
-                        inner_ext = info.filename.split(".").pop().lower()
-                        raw_inner = z.read(info.filename)
-                        txt += read_file(io.BytesIO(raw_inner), inner_ext) + " "
-        else:
-            txt = read_file(uploaded_file, ext)
+if st.session_state.active_fn != uploaded_file.name:
+    txt = ""
+    ext = uploaded_file.name.split(".").pop().lower()
+    if ext == "zip":
+        with zipfile.ZipFile(uploaded_file) as z:
+            for info in z.infolist():
+                if not info.filename.startswith("__MACOSX/") and not info.is_dir():
+                    inner_ext = info.filename.split(".").pop().lower()
+                    raw_inner = z.read(info.filename)
+                    txt += read_file(io.BytesIO(raw_inner), inner_ext) + " "
+    else:
+        txt = read_file(uploaded_file, ext)
 
-        if txt.strip():
-            merged = clean_text(txt)
-            sentences = re.split(r'(?<=[\.!?])\s+', merged)
+    if txt.strip():
+        merged = clean_text(txt)
+        sentences = re.split(r'(?<=[\.!?])\s+', merged)
 
-            k_fin = ("$", "€", "£", "¥", "zar", "aed", "%", "revenue", "profit", "expenditure", "cost", "margin", "budget", "fee", "tariff", "limit", "benefit", "premium", "valuat", "rent", "levy", "sla", "capacity", "rate", "benchmark", "index", "total", "amount", "data", "result", "metric")
-            k_ops = ("protocol", "tenet", "must", "shall", "extract", "auth", "step", "schedul", "scrub", "mandatory", "rule", "notice", "deliverable", "guideline", "treatment", "zoning", "transfer", "pipeline", "schema", "workflow", "audit", "procedure", "require", "record", "plan")
-            k_rsk = ("liabilit", "breach", "damage", "nondisclosure", "nda", "comply", "compliance", "restrict", "penalt", "exclus", "waiting period", "reject", "indemnit", "terminat", "arbitrat", "default", "encumbrance", "forfeit", "vulnerab", "downtime", "infract", "injunct", "limitation", "risk", "error", "loss", "fail")
+        k_fin = ("$", "€", "£", "¥", "zar", "aed", "%", "revenue", "profit", "expenditure", "cost", "margin", "budget", "fee", "tariff", "limit", "benefit", "premium", "valuat", "rent", "levy", "sla", "capacity", "rate", "benchmark", "index", "total", "amount", "data", "result", "metric")
+        k_ops = ("protocol", "tenet", "must", "shall", "extract", "auth", "step", "schedul", "scrub", "mandatory", "rule", "notice", "deliverable", "guideline", "treatment", "zoning", "transfer", "pipeline", "schema", "workflow", "audit", "procedure", "require", "record", "plan")
+        k_rsk = ("liabilit", "breach", "damage", "nondisclosure", "nda", "comply", "compliance", "restrict", "penalt", "exclus", "waiting period", "reject", "indemnit", "terminat", "arbitrat", "default", "encumbrance", "forfeit", "vulnerab", "downtime", "infract", "injunct", "limitation", "risk", "error", "loss", "fail")
 
-            used = set()
-            fin_l, ops_l, rsk_l = list(), list(), list()
+        used = set()
+        fin_l, ops_l, rsk_l = list(), list(), list()
+        for raw_s in sentences:
+            s = clean_text(raw_s)
+            if "ABSTRACT " in s:
+                s = s.split("ABSTRACT ").pop().strip()
+            if "|" in s or len(s) < 25 or len(s) > 420 or s in used:
+                continue
+            low = s.lower()
+            if any(k in low for k in k_rsk) and len(rsk_l) < 5:
+                rsk_l.append(s)
+                used.add(s)
+            elif any(k in low for k in k_ops) and len(ops_l) < 5:
+                ops_l.append(s)
+                used.add(s)
+            elif any(k in low for k in k_fin) and len(fin_l) < 5:
+                fin_l.append(s)
+                used.add(s)
+
+        if not fin_l and not ops_l and not rsk_l:
             for raw_s in sentences:
                 s = clean_text(raw_s)
-                if "ABSTRACT " in s:
-                    s = s.split("ABSTRACT ").pop().strip()
-                if "|" in s or len(s) < 25 or len(s) > 420 or s in used:
-                    continue
-                low = s.lower()
-                if any(k in low for k in k_rsk) and len(rsk_l) < 5:
-                    rsk_l.append(s)
-                    used.add(s)
-                elif any(k in low for k in k_ops) and len(ops_l) < 5:
-                    ops_l.append(s)
-                    used.add(s)
-                elif any(k in low for k in k_fin) and len(fin_l) < 5:
+                if "|" not in s and 25 <= len(s) <= 420 and s not in used:
                     fin_l.append(s)
                     used.add(s)
+                    if len(fin_l) == 5:
+                        break
 
-            if not fin_l and not ops_l and not rsk_l:
-                for raw_s in sentences:
-                    s = clean_text(raw_s)
-                    if "|" not in s and 25 <= len(s) <= 420 and s not in used:
-                        fin_l.append(s)
-                        used.add(s)
-                        if len(fin_l) == 5:
-                            break
+        st.session_state.fin = fin_l
+        st.session_state.ops = ops_l
+        st.session_state.rsk = rsk_l
+        st.session_state.active_fn = uploaded_file.name
+        st.success(f"Successfully analyzed: {uploaded_file.name}")
+    else:
+        st.warning("No readable text discovered in file contents.")
+        st.session_state.active_fn = None
 
-            st.session_state.fin = fin_l
-            st.session_state.ops = ops_l
-            st.session_state.rsk = rsk_l
-            st.session_state.active_fn = uploaded_file.name
-            st.success(f"Successfully analyzed: {uploaded_file.name}")
-        else:
-            st.warning("No readable text discovered in file contents.")
-            st.session_state.active_fn = None
+if not st.session_state.active_fn:
+    st.stop()
 
-    if st.session_state.active_fn:
-        st.subheader("📋 Executive Intelligence Summary")
-        c1, c2 = st.columns(2)
-        with c1:
-            st.markdown("#### Key Metrics & Figures")
-            for i in st.session_state.fin:
-                st.markdown(f"<div class='metric-box'><b>[METRIC]</b> {i}</div>", unsafe_allow_html=True)
-            st.markdown("#### Key Directives & Actions")
-            for i in st.session_state.ops:
-                st.markdown(f"<div class='metric-box'><b>[DIRECTIVE]</b> {i}</div>", unsafe_allow_html=True)
-        with c2:
-            st.markdown("#### Critical Risks & Compliance")
-            for i in st.session_state.rsk:
-                st.markdown(f"<div class='risk-box'><b>[CRITICAL RISK]</b> {i}</div>", unsafe_allow_html=True)
+st.subheader("📋 Executive Intelligence Summary")
+c1, c2 = st.columns(2)
+with c1:
+    st.markdown("#### Key Metrics & Figures")
+    for i in st.session_state.fin:
+        st.markdown(f"<div class='metric-box'><b>[METRIC]</b> {i}</div>", unsafe_allow_html=True)
+    st.markdown("#### Key Directives & Actions")
+    for i in st.session_state.ops:
+        st.markdown(f"<div class='metric-box'><b>[DIRECTIVE]</b> {i}</div>", unsafe_allow_html=True)
+with c2:
+    st.markdown("#### Critical Risks & Compliance")
+    for i in st.session_state.rsk:
+        st.markdown(f"<div class='risk-box'><b>[CRITICAL RISK]</b> {i}</div>", unsafe_allow_html=True)
 
-        st.bar_chart(pd.DataFrame({"Metrics": list(("Metrics", "Directives", "Risks")), "Count": list((len(st.session_state.fin), len(st.session_state.ops), len(st.session_state.rsk)))}), x="Metrics", y="Count", use_container_width=True)
-        st.markdown("---")
+st.bar_chart(pd.DataFrame({"Metrics": list(("Metrics", "Directives", "Risks")), "Count": list((len(st.session_state.fin), len(st.session_state.ops), len(st.session_state.rsk)))}), x="Metrics", y="Count", use_container_width=True)
+st.markdown("---")
 
-        st.subheader("📥 Export Intelligence Report Hub")
-        fmt = st.selectbox("Select Export Format Preference:", list(("Portable Document Format (.pdf)", "Microsoft Word (.docx)", "Plain Text Document (.txt)")))
-        ext_m = "pdf" if "pdf" in fmt else "docx" if "docx" in fmt else "txt"
-        safe_name = uploaded_file.name.replace(".", "_")
+st.subheader("📥 Export Intelligence Report Hub")
+fmt = st.selectbox("Select Export Format Preference:", list(("Portable Document Format (.pdf)", "Microsoft Word (.docx)", "Plain Text Document (.txt)")))
+ext_m = "pdf" if "pdf" in fmt else "docx" if "docx" in fmt else "txt"
+safe_name = uploaded_file.name.replace(".", "_")
+report_data = build_report(ext_m, uploaded_file.name, st.session_state.fin, st.session_state.ops, st.session_state.rsk)
+st.download_button(label=f"📥 Download Summary Report (.{ext_m})", data=report_data, file_name=f"Intel_Report_{safe_name}.{ext_m}", mime="application/octet-stream")
